@@ -1,37 +1,45 @@
+# DÉVELOPPEMENT (ta machine) : construit le backend depuis le code source.
+# Lancement : docker compose up --build
+# Le front se lance à part avec « npm run dev » (http://localhost:5173 → API sur localhost:5000).
+# Les variables sont lues dans le fichier .env à la racine (voir .env.example).
 services:
-  app:
+  hergo-back:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ./hergo-back-spring
     container_name: hergo_back_app
-    env_file:
-      - ./hergo-back/.env
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/hergo
+      DB_USER: ${DB_USER:?DB_USER manquant}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant (32 caractères minimum)}
+      LOG_LEVEL: DEBUG
+      # Remplit une base vide avec les données fictives de DEMO.md
+      APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
+      # Sans SMTP, le code « mot de passe oublié » s'affiche dans : docker compose logs hergo-back
+      MAIL_DEV_LOG: ${MAIL_DEV_LOG:-true}
     ports:
       - "5000:5000"
-    environment:
-      DATABASE_URL: postgres://zeynab:nouveaumotdepasse@postgres:5432/hergo?schema=public
-      CLOUDINARY_FOLDER: hergo
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      - ./hergo-back:/app
-      - /app/node_modules
     restart: unless-stopped
 
   postgres:
     image: postgres:16
     container_name: hergo_postgres
+    # Port publié en local pour inspecter la base (DBeaver, psql…)
     ports:
       - "55433:5432"
     environment:
       POSTGRES_DB: hergo
-      POSTGRES_USER: zeynab
-      POSTGRES_PASSWORD: nouveaumotdepasse
+      POSTGRES_USER: ${DB_USER:?DB_USER manquant}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zeynab -d hergo"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d hergo"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -39,3 +47,4 @@ services:
 
 volumes:
   pg_data:
+  uploads:
