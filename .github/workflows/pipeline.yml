@@ -1,0 +1,113 @@
+name: CI et publication des images HERGO
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ─── JOB 0 : Tests du backend Spring Boot (bloquant) ──────────────────────
+  test-backend:
+    name: Tests backend Spring
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run unit and integration tests
+        working-directory: hergo-back-spring
+        run: mvn -B verify
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports-${{ github.run_id }}
+          path: hergo-back-spring/target/surefire-reports/
+          if-no-files-found: ignore
+
+  # ─── JOB 0 bis : Tests du frontend React (bloquant) ───────────────────────
+  test-frontend:
+    name: Tests frontend React
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: hergo-front/package-lock.json
+
+      - name: Install dependencies
+        working-directory: hergo-front
+        run: npm ci --legacy-peer-deps
+
+      - name: Run Vitest
+        working-directory: hergo-front
+        run: npm test
+
+  # ─── JOB 1 : Build & Push les images Docker Hub ───────────────────────────
+  build-and-push:
+    name: Build et publication Docker Hub
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [test-backend, test-frontend]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & Push Backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./hergo-back-spring
+          file: ./hergo-back-spring/Dockerfile
+          push: true
+          # Le tag par commit relie chaque image déployée à sa version du code
+          tags: |
+            zeynabba/hergo:back
+            zeynabba/hergo:back-${{ github.sha }}
+
+      - name: Build & Push Frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./hergo-front
+          file: ./hergo-front/Dockerfile
+          push: true
+          tags: |
+            zeynabba/hergo:front
+            zeynabba/hergo:front-${{ github.sha }}
+          build-args: |
+            VITE_API_BASE_URL=/api

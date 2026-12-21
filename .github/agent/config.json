@@ -1,0 +1,13 @@
+{
+  "modele": "claude-opus-5-5",
+  "effort": "high",
+  "max_tokens": 16000,
+  "max_iterations": 20,
+  "prix_par_million_tokens": { "entree": 4.0, "sortie": 20.0 },
+  "limites": {
+    "diff_caracteres": 60000,
+    "lignes_par_lecture": 400,
+    "resultats_recherche": 100
+  },
+  "fichiers_interdits": [".env", ".env.*", "*.pem", "*.key", "id_rsa*"]
+}
