@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { LayoutGrid, Home, Plus, ClipboardList, Star, DollarSign, CalendarCheck } from 'lucide-react';
 import DashboardLayout from '../../components/DashboardLayout';
 import { logementsApi } from '../../core/api/api';
-import { mockReservations } from '../../data/adminMockData';
+import { useHostReservations } from '../../hooks/useHostReservations';
 import styles from './HoteDashboardPage.module.css';
 import dStyles from '../../components/DashboardLayout.module.css';
 
@@ -16,12 +16,13 @@ const HOTE_LINKS = [
 const HoteDashboardPage = () => {
   const [logements, setLogements] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const { reservations } = useHostReservations();
 
   useEffect(() => {
     const fetchLogements = async () => {
       try {
         const data = await logementsApi.getMyLogements();
-        setLogements(data.slice(0, 3)); // Only show last 3 on dashboard
+        setLogements(data);
       } catch (err) {
         console.error(err);
       } finally {
@@ -31,15 +32,21 @@ const HoteDashboardPage = () => {
     fetchLogements();
   }, []);
 
-  const totalRevenu = mockReservations
-    .filter((r) => r.status === 'confirmée')
-    .reduce((acc) => acc + 300000 * 7, 0);
+  // Montant des séjours confirmés ou terminés (avant commission de la plateforme)
+  const totalRevenu = reservations
+    .filter((r) => r.status === 'confirmée' || r.status === 'terminée')
+    .reduce((acc, r) => acc + r.prixTotal, 0);
+  const rated = logements.filter((l) => typeof l.rating === 'number');
+  const noteMoyenne = rated.length
+    ? (rated.reduce((acc, l) => acc + l.rating, 0) / rated.length).toFixed(1)
+    : null;
+  const enAttente = reservations.filter((r) => r.status === 'en attente').length;
 
   const stats = [
-    { label: 'Mes Villas', value: logements.length, change: '+1 ce mois', icon: <Home size={18} /> },
-    { label: 'Réservations', value: mockReservations.length, change: '+3 ce mois', icon: <CalendarCheck size={18} /> },
-    { label: 'Revenus (FCFA)', value: totalRevenu.toLocaleString('fr-FR'), change: '+12%', icon: <DollarSign size={18} /> },
-    { label: 'Note moyenne', value: '4.8 ★', change: 'Excellent', icon: <Star size={18} /> },
+    { label: 'Mes logements', value: logements.length, change: `${logements.filter((l) => l.statut === 'PUBLIE').length} publiés`, icon: <Home size={18} /> },
+    { label: 'Réservations', value: reservations.length, change: `${enAttente} en attente`, icon: <CalendarCheck size={18} /> },
+    { label: 'Revenus (FCFA)', value: totalRevenu.toLocaleString('fr-FR'), change: 'séjours confirmés', icon: <DollarSign size={18} /> },
+    { label: 'Note moyenne', value: noteMoyenne ? `${noteMoyenne} ★` : '—', change: `${rated.length} logement(s) noté(s)`, icon: <Star size={18} /> },
   ];
 
   return (
@@ -77,7 +84,10 @@ const HoteDashboardPage = () => {
             </tr>
           </thead>
           <tbody>
-            {mockReservations.map((r) => (
+            {reservations.length === 0 && (
+              <tr><td colSpan={6}>Aucune réservation reçue pour le moment.</td></tr>
+            )}
+            {reservations.slice(0, 5).map((r) => (
               <tr key={r.id}>
                 <td>
                   <div className={dStyles.avatarRow}>
@@ -95,7 +105,7 @@ const HoteDashboardPage = () => {
                 <td>{r.nuits}</td>
                 <td style={{ color: 'var(--color-primary)', fontWeight: 700 }}>{r.montant}</td>
                 <td>
-                  <span className={`${dStyles.badge} ${r.status === 'confirmée' ? dStyles.badgeGreen : r.status === 'en attente' ? dStyles.badgeYellow : dStyles.badgeRed}`}>
+                  <span className={`${dStyles.badge} ${r.status === 'confirmée' || r.status === 'terminée' ? dStyles.badgeGreen : r.status === 'en attente' ? dStyles.badgeYellow : dStyles.badgeRed}`}>
                     {r.status}
                   </span>
                 </td>

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
   User, Mail, Phone, Users, CalendarDays, MapPin, Star,
-  Utensils, Car, Plane, Lock, Shield,
+  Lock, Shield,
 } from 'lucide-react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
@@ -42,12 +42,8 @@ const ReservationPage = () => {
     enfants: 0,
   });
 
-  const [options, setOptions] = useState({
-    petitDej: false,
-    parking: false,
-    transfert: false,
-  });
-  const [paymentMethod, setPaymentMethod] = useState<'card' | 'wave' | 'orange' | 'arrival'>('arrival');
+  const [paymentMethod, setPaymentMethod] = useState<'wave' | 'orange' | 'arrival'>('arrival');
+  const [paymentType, setPaymentType] = useState<'total' | 'acompte'>('total');
 
   // Récupérer les dates depuis le state de la page précédente ou utiliser des dates par défaut
   const state = location.state as { dateArrivee?: string; dateDepart?: string; reservation?: any } | null;
@@ -58,10 +54,6 @@ const ReservationPage = () => {
   const dateDebut = new Date(dateArrivee);
   const dateFin = new Date(dateDepart);
   const nuits = Math.ceil((dateFin.getTime() - dateDebut.getTime()) / (1000 * 60 * 60 * 24));
-
-  const PRIX_PETIT_DEJ = 15000; // par nuit
-  const PRIX_PARKING = 25000;   // par nuit
-  const PRIX_TRANSFERT = 50000; // fixe
 
   useEffect(() => {
     const fetchLogement = async () => {
@@ -79,12 +71,10 @@ const ReservationPage = () => {
     fetchLogement();
   }, [id]);
 
-  const prixBase = logement ? logement.prixJour * nuits : 0;
-  const prixPetitDej = options.petitDej ? PRIX_PETIT_DEJ * nuits : 0;
-  const prixParking = options.parking ? PRIX_PARKING * nuits : 0;
-  const prixTransfert = options.transfert ? PRIX_TRANSFERT : 0;
-  const fraisService = 150000;
-  const total = prixBase + prixPetitDej + prixParking + prixTransfert + fraisService;
+  // Même calcul que le serveur : nuits × prix par nuit ; l'acompte vaut 30 % arrondi
+  const total = logement ? logement.prixJour * nuits : 0;
+  const acompte = Math.round(total * 0.3);
+  const montantAPayer = paymentType === 'acompte' ? acompte : total;
 
   const handleChange = (field: string, value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -113,25 +103,24 @@ const ReservationPage = () => {
       
       const reservationId = res.id;
 
-      if (paymentMethod === 'card') {
-        // Stripe - On redirige vers une simulation de succès pour l'instant
-        // ou on pourrait appeler createIntent si Stripe était configuré
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        navigate(`/mes-reservations/${reservationId}`);
-      } else if (paymentMethod === 'arrival') {
+      if (paymentMethod === 'arrival') {
         // Ne pas appeler le paiement, la réservation reste EN_ATTENTE
         navigate(`/mes-reservations/${reservationId}`);
       } else {
         // Wave ou Orange Money Simulation
         const method = paymentMethod === 'wave' ? 'WAVE' : 'ORANGE_MONEY';
-        const phoneNumber = form.telephone || '770000000';
-        
-        await paymentsApi.simulateMobileMoney({
-          reservationId,
-          amount: total,
-          method,
-          phoneNumber
-        });
+        try {
+          await paymentsApi.simulateMobileMoney({
+            reservationId,
+            amount: montantAPayer,
+            method,
+            phoneNumber: form.telephone,
+          });
+        } catch (payErr: unknown) {
+          // La réservation existe déjà : le voyageur pourra payer plus tard depuis ses réservations
+          setError(`Réservation créée, mais le paiement a échoué : ${(payErr as Error).message}`);
+          return;
+        }
         
         navigate(`/mes-reservations/${reservationId}`);
       }
@@ -273,78 +262,6 @@ const ReservationPage = () => {
               </div>
 
               {/* Options spéciales */}
-              <div className={styles.section}>
-                <h2 className={styles.sectionTitle}>
-                  <Star size={18} className={styles.sectionTitleIcon} />
-                  Options proposées par l'hôte
-                </h2>
-
-                <div className={styles.optionsList}>
-                  {/* Petit-déjeuner */}
-                  <div className={styles.optionItem}>
-                    <div className={styles.optionLeft}>
-                      <span className={styles.optionLabel}>
-                        <Utensils size={14} className={styles.optionLabelIcon} />
-                        Petit-déjeuner
-                      </span>
-                      <span className={styles.optionDesc}>Buffet continental inclus pour tous les voyageurs</span>
-                      <span className={styles.optionPrice}>+{fmt(PRIX_PETIT_DEJ)} FCFA / nuit</span>
-                    </div>
-                    <label className={styles.toggle}>
-                      <input
-                        type="checkbox"
-                        className={styles.toggleInput}
-                        checked={options.petitDej}
-                        onChange={() => setOptions((p) => ({ ...p, petitDej: !p.petitDej }))}
-                      />
-                      <span className={styles.toggleSlider} />
-                    </label>
-                  </div>
-
-                  {/* Parking */}
-                  <div className={styles.optionItem}>
-                    <div className={styles.optionLeft}>
-                      <span className={styles.optionLabel}>
-                        <Car size={14} className={styles.optionLabelIcon} />
-                        Parking privé sécurisé
-                      </span>
-                      <span className={styles.optionDesc}>Parking fermé avec surveillance 24h/24</span>
-                      <span className={styles.optionPrice}>+{fmt(PRIX_PARKING)} FCFA / nuit</span>
-                    </div>
-                    <label className={styles.toggle}>
-                      <input
-                        type="checkbox"
-                        className={styles.toggleInput}
-                        checked={options.parking}
-                        onChange={() => setOptions((p) => ({ ...p, parking: !p.parking }))}
-                      />
-                      <span className={styles.toggleSlider} />
-                    </label>
-                  </div>
-
-                  {/* Transfert aéroport */}
-                  <div className={styles.optionItem}>
-                    <div className={styles.optionLeft}>
-                      <span className={styles.optionLabel}>
-                        <Plane size={14} className={styles.optionLabelIcon} />
-                        Transfert aéroport
-                      </span>
-                      <span className={styles.optionDesc}>Navette aller-retour entre l'aéroport et la villa</span>
-                      <span className={styles.optionPrice}>+{fmt(PRIX_TRANSFERT)} FCFA (forfait)</span>
-                    </div>
-                    <label className={styles.toggle}>
-                      <input
-                        type="checkbox"
-                        className={styles.toggleInput}
-                        checked={options.transfert}
-                        onChange={() => setOptions((p) => ({ ...p, transfert: !p.transfert }))}
-                      />
-                      <span className={styles.toggleSlider} />
-                    </label>
-                  </div>
-                </div>
-              </div>
-
               {/* Conditions d'annulation */}
               <div className={styles.section}>
                 <h2 className={styles.sectionTitle}>
@@ -375,16 +292,12 @@ const ReservationPage = () => {
   </h2>
 
   <div className={styles.paymentMethods}>
-    <div
-      className={`${styles.paymentMethod} ${
-        paymentMethod === 'card' ? styles.paymentMethodActive : ''
-      }`}
-      onClick={() => setPaymentMethod('card')}
-    >
+    {/* Carte bancaire : aucun prestataire n'est configuré, l'option est affichée comme indisponible */}
+    <div className={styles.paymentMethod} style={{ opacity: 0.5, cursor: 'not-allowed' }} aria-disabled="true">
       <div className={styles.paymentIcon}>💳</div>
       <div className={styles.paymentInfo}>
         <h4 className={styles.paymentTitle}>Carte bancaire</h4>
-        <p className={styles.paymentDesc}>Paiement sécurisé par carte bancaire</p>
+        <p className={styles.paymentDesc}>Bientôt disponible</p>
       </div>
     </div>
 
@@ -430,49 +343,6 @@ const ReservationPage = () => {
 </div>
 
 {/* Informations de paiement selon le moyen choisi */}
-{paymentMethod === 'card' && (
-  <div className={styles.section}>
-    <h3 className={styles.sectionTitle}>
-      Informations de carte bancaire
-    </h3>
-    <div className={styles.field}>
-      <label className={styles.label}>Numéro de carte</label>
-      <div className={styles.inputWrap}>
-        <input
-          className={styles.input}
-          type="text"
-          placeholder="0000 0000 0000 0000"
-          required
-        />
-      </div>
-    </div>
-    <div className={styles.row}>
-      <div className={styles.field}>
-        <label className={styles.label}>Date d'expiration</label>
-        <div className={styles.inputWrap}>
-          <input
-            className={styles.input}
-            type="text"
-            placeholder="MM/AA"
-            required
-          />
-        </div>
-      </div>
-      <div className={styles.field}>
-        <label className={styles.label}>CVV</label>
-        <div className={styles.inputWrap}>
-          <input
-            className={styles.input}
-            type="text"
-            placeholder="123"
-            required
-          />
-        </div>
-      </div>
-    </div>
-  </div>
-)}
-
 {paymentMethod === 'wave' && (
   <div className={styles.section}>
     <h3 className={styles.sectionTitle}>
@@ -485,6 +355,8 @@ const ReservationPage = () => {
           className={styles.input}
           type="tel"
           placeholder="+221 77 000 00 00"
+          value={form.telephone}
+          onChange={(e) => handleChange('telephone', e.target.value)}
           required
         />
       </div>
@@ -504,8 +376,36 @@ const ReservationPage = () => {
           className={styles.input}
           type="tel"
           placeholder="+221 77 000 00 00"
+          value={form.telephone}
+          onChange={(e) => handleChange('telephone', e.target.value)}
           required
         />
+      </div>
+    </div>
+  </div>
+)}
+
+{paymentMethod !== 'arrival' && (
+  <div className={styles.section}>
+    <h3 className={styles.sectionTitle}>Montant à payer maintenant</h3>
+    <div className={styles.paymentMethods}>
+      <div
+        className={`${styles.paymentMethod} ${paymentType === 'total' ? styles.paymentMethodActive : ''}`}
+        onClick={() => setPaymentType('total')}
+      >
+        <div className={styles.paymentInfo}>
+          <h4 className={styles.paymentTitle}>Totalité — {fmt(total)} FCFA</h4>
+          <p className={styles.paymentDesc}>Séjour entièrement réglé</p>
+        </div>
+      </div>
+      <div
+        className={`${styles.paymentMethod} ${paymentType === 'acompte' ? styles.paymentMethodActive : ''}`}
+        onClick={() => setPaymentType('acompte')}
+      >
+        <div className={styles.paymentInfo}>
+          <h4 className={styles.paymentTitle}>Acompte 30 % — {fmt(acompte)} FCFA</h4>
+          <p className={styles.paymentDesc}>Le solde est réglé à l'arrivée</p>
+        </div>
       </div>
     </div>
   </div>
@@ -515,17 +415,12 @@ const ReservationPage = () => {
 <div className={styles.actions}>
   <button type="submit" className={styles.btnReserve}>
     <Lock size={16} />
-    Réserver maintenant — {fmt(total)} FCFA
-  </button>
-  <button
-    type="button"
-    className={styles.btnPayHotel}
-    onClick={() => navigate('/reservation/confirmation')}
-  >
-    Payer à l'hôtel à l'arrivée
+    {paymentMethod === 'arrival'
+      ? 'Réserver sans payer maintenant'
+      : `Réserver et payer ${fmt(montantAPayer)} FCFA`}
   </button>
   <p className={styles.secureNote}>
-    <Lock size={12} /> Paiement sécurisé · Données chiffrées
+    <Lock size={12} /> Paiement mobile simulé dans ce prototype : aucune somme n'est débitée.
   </p>
 </div>
             </div>
@@ -575,39 +470,19 @@ const ReservationPage = () => {
                   {/* Tarif détaillé */}
                   <div className={styles.priceRow}>
                     <span>{fmt(logement.prixJour)} FCFA × {nuits} nuits</span>
-                    <span>{fmt(prixBase)} FCFA</span>
-                  </div>
-
-                  {options.petitDej && (
-                    <div className={styles.priceRow}>
-                      <span className={styles.priceRowHighlight}>Petit-déjeuner × {nuits} nuits</span>
-                      <span>+{fmt(prixPetitDej)} FCFA</span>
-                    </div>
-                  )}
-
-                  {options.parking && (
-                    <div className={styles.priceRow}>
-                      <span className={styles.priceRowHighlight}>Parking × {nuits} nuits</span>
-                      <span>+{fmt(prixParking)} FCFA</span>
-                    </div>
-                  )}
-
-                  {options.transfert && (
-                    <div className={styles.priceRow}>
-                      <span className={styles.priceRowHighlight}>Transfert aéroport</span>
-                      <span>+{fmt(prixTransfert)} FCFA</span>
-                    </div>
-                  )}
-
-                  <div className={styles.priceRow}>
-                    <span>Frais de service</span>
-                    <span>{fmt(fraisService)} FCFA</span>
+                    <span>{fmt(total)} FCFA</span>
                   </div>
 
                   <div className={styles.totalRow}>
                     <span>Total</span>
                     <span className={styles.totalAmount}>{fmt(total)} FCFA</span>
                   </div>
+                  {paymentMethod !== 'arrival' && paymentType === 'acompte' && (
+                    <div className={styles.priceRow}>
+                      <span>Acompte payé maintenant (30 %)</span>
+                      <span>{fmt(acompte)} FCFA</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

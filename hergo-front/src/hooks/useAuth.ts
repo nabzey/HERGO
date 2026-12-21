@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { authApi } from '../core/api/api';
-import { usersMockApi, type MockUserRecord } from '../services/usersMockApi';
 
 export type UserRole = 'Voyageur' | 'Hôte' | 'Admin';
 
@@ -58,7 +57,6 @@ export const useAuth = () => {
         const userData = JSON.parse(savedUser);
         const normalizedUser = normalizeUser(userData);
         setUser(normalizedUser);
-        usersMockApi.syncAuthenticatedUser(normalizedUser);
       } catch (error) {
         console.error('Erreur lors de la récupération de l\'utilisateur:', error);
         localStorage.removeItem('hergoUser');
@@ -68,58 +66,20 @@ export const useAuth = () => {
     setLoading(false);
   }, []);
 
-  const loginWithMockUser = (mockUser: MockUserRecord): AuthUser => {
-    const userData: AuthUser = {
-      id: mockUser.id,
-      firstName: mockUser.firstName,
-      lastName: mockUser.lastName,
-      email: mockUser.email,
-      role: mapApiRoleToUiRole(mockUser.role),
-      avatar: mockUser.avatar,
-      phone: mockUser.phone,
-      status: mockUser.status,
-      createdAt: mockUser.createdAt,
-      updatedAt: mockUser.updatedAt,
-    };
+  // Aucune connexion de secours : seule l'API authentifie (les erreurs sont affichées telles quelles)
+  const login = async (email: string, password: string): Promise<AuthUser> => {
+    const response = await authApi.login({ email, password });
+    const userData = normalizeUser(response.user as AuthUser & { role: ApiRole });
 
+    // Sauvegarder l'utilisateur et le token
     localStorage.setItem('hergoUser', JSON.stringify(userData));
-    localStorage.setItem('hergoToken', `mock-token-${mockUser.id}`);
-    localStorage.setItem('hergoRefreshToken', `mock-refresh-${mockUser.id}`);
+    localStorage.setItem('hergoToken', response.token);
+    if (response.refreshToken) {
+      localStorage.setItem('hergoRefreshToken', response.refreshToken);
+    }
 
-    usersMockApi.syncAuthenticatedUser(userData);
     setUser(userData);
     return userData;
-  };
-
-  const login = async (email: string, password: string): Promise<AuthUser> => {
-    try {
-      const response = await authApi.login({ email, password });
-      const userData = normalizeUser(response.user as AuthUser & { role: ApiRole });
-      
-      // Sauvegarder l'utilisateur et le token
-      localStorage.setItem('hergoUser', JSON.stringify(userData));
-      localStorage.setItem('hergoToken', response.token);
-      if (response.refreshToken) {
-        localStorage.setItem('hergoRefreshToken', response.refreshToken);
-      }
-      
-      usersMockApi.syncAuthenticatedUser(userData);
-      setUser(userData);
-      return userData;
-    } catch (error) {
-      const mockUser = usersMockApi
-        .getAll()
-        .find((item) => item.email.toLowerCase() === email.trim().toLowerCase());
-
-      const isAcceptedMockPassword =
-        password === 'demo123' || (mockUser?.role === 'ADMIN' && password === 'admin123');
-
-      if (mockUser && isAcceptedMockPassword) {
-        return loginWithMockUser(mockUser);
-      }
-
-      throw error;
-    }
   };
 
   const register = async (
@@ -146,9 +106,7 @@ export const useAuth = () => {
         }
       }
 
-      usersMockApi.ensureRegisteredUser(data);
       if (options.persistSession !== false) {
-        usersMockApi.syncAuthenticatedUser(userData);
         setUser(userData);
       }
       return userData;

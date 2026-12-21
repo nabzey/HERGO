@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { LayoutGrid, Users, Home, ShieldCheck, BarChart2, Search, UserX, UserCheck } from 'lucide-react';
 import DashboardLayout from '../../components/DashboardLayout';
 import { adminApi } from '../../core/api/api';
-import { usersMockApi, type MockUserRecord } from '../../services/usersMockApi';
 import dStyles from '../../components/DashboardLayout.module.css';
 import Modal from '../../components/Modal';
 import { useAuth } from '../../hooks/useAuth';
@@ -32,14 +31,14 @@ interface ApiUser {
   status: string;
 }
 
-const mapMockUser = (user: MockUserRecord): User => ({
+const toUser = (user: ApiUser, reservations: number): User => ({
   id: user.id,
   name: `${user.firstName} ${user.lastName}`.trim(),
   email: user.email,
   avatar: user.avatar || `https://i.pravatar.cc/40?u=${user.email}`,
   role: user.role === 'HOTE' ? 'Hôte' : user.role === 'ADMIN' ? 'Admin' : 'Voyageur',
   joinDate: new Date(user.createdAt).toLocaleDateString('fr-FR'),
-  reservations: user.reservations,
+  reservations,
   status: user.status === 'SUSPENDU' ? 'suspendu' : user.status === 'BANNI' ? 'banni' : 'actif',
 });
 
@@ -64,22 +63,16 @@ const GestionUtilisateursPage = () => {
     const fetchUsers = async () => {
       setLoading(true);
       try {
-        const data = await adminApi.getAllUsers() as ApiUser[];
-        usersMockApi.seedFromApi(data);
-        
-        // Filtrer les admins de la liste (on ne suit que les voyageurs et hôtes)
-        const allUsers = usersMockApi.getAll()
-          .map(mapMockUser)
-          .filter(u => u.role !== 'Admin');
-          
-        setUsers(allUsers);
+        const [data, reservations] = await Promise.all([
+          adminApi.getAllUsers() as Promise<ApiUser[]>,
+          adminApi.getAllReservations() as Promise<{ idVoyageur: number }[]>,
+        ]);
+        const countByUser = new Map<number, number>();
+        reservations.forEach((r) => countByUser.set(r.idVoyageur, (countByUser.get(r.idVoyageur) ?? 0) + 1));
+        // On ne suit que les voyageurs et les hôtes
+        setUsers(data.filter((u) => u.role !== 'ADMIN').map((u) => toUser(u, countByUser.get(u.id) ?? 0)));
       } catch (err: unknown) {
-        const allUsers = usersMockApi.getAll()
-          .map(mapMockUser)
-          .filter(u => u.role !== 'Admin');
-        setUsers(allUsers);
-        const error = err as Error;
-        setError(error.message || 'Affichage des utilisateurs depuis la base mock locale');
+        setError((err as Error).message || 'Impossible de charger les utilisateurs.');
       } finally {
         setLoading(false);
       }
@@ -93,29 +86,19 @@ const GestionUtilisateursPage = () => {
     return matchSearch && matchRole;
   });
 
-  const handleSuspend = async (id: number) => {
+  const changeStatus = async (id: number, status: 'suspendu' | 'actif') => {
+    setError('');
     try {
-      await adminApi.updateUser(id, { status: 'suspendu' });
+      await adminApi.updateUser(id, { status });
+      setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status } : u)));
+      setSelectedUser((prev) => (prev && prev.id === id ? { ...prev, status } : prev));
     } catch (err: unknown) {
-      const error = err as Error;
-      setError(error.message || 'Utilisateur suspendu dans la base mock locale');
+      setError((err as Error).message || 'Le statut n\'a pas pu être modifié.');
     }
-
-    usersMockApi.update(id, { status: 'SUSPENDU' });
-    setUsers(usersMockApi.getAll().map(mapMockUser).filter(u => u.role !== 'Admin'));
   };
 
-  const handleReactivate = async (id: number) => {
-    try {
-      await adminApi.updateUser(id, { status: 'actif' });
-    } catch (err: unknown) {
-      const error = err as Error;
-      setError(error.message || 'Utilisateur réactivé dans la base mock locale');
-    }
-
-    usersMockApi.update(id, { status: 'ACTIF' });
-    setUsers(usersMockApi.getAll().map(mapMockUser).filter(u => u.role !== 'Admin'));
-  };
+  const handleSuspend = (id: number) => changeStatus(id, 'suspendu');
+  const handleReactivate = (id: number) => changeStatus(id, 'actif');
 
   if (loading) {
     return (

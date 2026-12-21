@@ -1,11 +1,13 @@
-const { authApi, logementsApi, reservationsApi } = require('./api');
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { authApi, logementsApi, reservationsApi } from './api';
 
-// Mock de fetch
-global.fetch = jest.fn();
+// Mock de fetch : aucune requête réseau réelle pendant les tests
+const fetchMock = vi.fn();
+globalThis.fetch = fetchMock as unknown as typeof fetch;
 
 describe('API Tests', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     localStorage.clear();
   });
 
@@ -21,7 +23,7 @@ describe('API Tests', () => {
         token: 'mockToken'
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse
       });
@@ -34,7 +36,7 @@ describe('API Tests', () => {
         phone: '+221770000000'
       });
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/auth/register',
         expect.objectContaining({
           method: 'POST',
@@ -64,7 +66,7 @@ describe('API Tests', () => {
         token: 'mockToken'
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse
       });
@@ -74,7 +76,7 @@ describe('API Tests', () => {
         password: 'Password123!'
       });
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/auth/login',
         expect.objectContaining({
           method: 'POST',
@@ -91,7 +93,7 @@ describe('API Tests', () => {
     });
 
     it('devrait gérer les erreurs de connexion', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 401,
         json: async () => ({ message: 'Email ou mot de passe incorrect' })
@@ -129,14 +131,14 @@ describe('API Tests', () => {
         }
       ];
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockLogements
       });
 
       const result = await logementsApi.getAll();
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/logements',
         expect.objectContaining({
           method: 'GET',
@@ -160,14 +162,14 @@ describe('API Tests', () => {
         statut: 'PUBLIE'
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockLogement
       });
 
       const result = await logementsApi.getById(1);
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/logements/1',
         expect.objectContaining({
           method: 'GET',
@@ -199,14 +201,14 @@ describe('API Tests', () => {
         idProprietaire: 1
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse
       });
 
       const result = await logementsApi.create(newLogement);
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/logements',
         expect.objectContaining({
           method: 'POST',
@@ -240,14 +242,14 @@ describe('API Tests', () => {
         }
       ];
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockReservations
       });
 
       const result = await reservationsApi.getAll();
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/reservations',
         expect.objectContaining({
           method: 'GET',
@@ -275,14 +277,14 @@ describe('API Tests', () => {
         statut: 'EN_ATTENTE'
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse
       });
 
       const result = await reservationsApi.create(newReservation);
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/reservations',
         expect.objectContaining({
           method: 'POST',
@@ -301,14 +303,14 @@ describe('API Tests', () => {
         statut: 'ANNULE'
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse
       });
 
       const result = await reservationsApi.cancel(1);
 
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:5000/api/reservations/1/cancel',
         expect.objectContaining({
           method: 'PUT',
@@ -320,6 +322,46 @@ describe('API Tests', () => {
       expect(result).toEqual(mockResponse);
     });
   });
-});
 
-export {};
+  // Format renvoyé par le backend Spring Boot : listes et objets enveloppés
+  describe('format des réponses Spring', () => {
+    it('devrait extraire la liste enveloppée { logements: [...] }', async () => {
+      const logements = [{ id: 1, titre: 'Villa avec piscine à Saly', prixJour: 90000 }];
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ logements }) });
+
+      await expect(logementsApi.getAll()).resolves.toEqual(logements);
+    });
+
+    it("devrait extraire l'objet enveloppé { message, logement }", async () => {
+      const logement = { id: 7, titre: 'Studio au Plateau', statut: 'EN_ATTENTE' };
+      fetchMock.mockResolvedValueOnce({
+        ok: true, status: 201, json: async () => ({ message: 'Logement créé', logement }),
+      });
+
+      await expect(logementsApi.create({ titre: 'Studio au Plateau' })).resolves.toEqual(logement);
+    });
+
+    it("devrait afficher le message d'erreur métier renvoyé par l'API", async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false, status: 400,
+        json: async () => ({ status: 400, message: 'Ce logement n\'est pas disponible pour les dates sélectionnées.' }),
+      });
+
+      await expect(logementsApi.create({})).rejects.toThrow('pas disponible');
+    });
+
+    it('devrait envoyer le token JWT stocké', async () => {
+      localStorage.setItem('hergoToken', 'jwt-de-test');
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ logements: [] }) });
+
+      await logementsApi.getMyLogements();
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost:5000/api/logements/me',
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: 'Bearer jwt-de-test' }),
+        })
+      );
+    });
+  });
+});

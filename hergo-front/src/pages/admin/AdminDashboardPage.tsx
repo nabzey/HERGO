@@ -1,8 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LayoutGrid, Users, Home, ShieldCheck, BarChart2, TrendingUp, UserCheck, ClipboardList, DollarSign } from 'lucide-react';
 import DashboardLayout from '../../components/DashboardLayout';
-import { mockUsers, mockReservations, allLogements, pendingLogements } from '../../data/adminMockData';
-import { usersMockApi } from '../../services/usersMockApi';
+import { adminApi } from '../../core/api/api';
 import dStyles from '../../components/DashboardLayout.module.css';
 import styles from './AdminDashboardPage.module.css';
 
@@ -14,23 +13,68 @@ export const ADMIN_LINKS = [
   { label: 'Statistiques', href: '/admin/statistiques', icon: <BarChart2 size={16} /> },
 ];
 
-const AdminDashboardPage = () => {
-  const currentUsers = useMemo(() => usersMockApi.getAll(), []);
-  
-  const roleCounts = useMemo(
-    () => ({
-      voyageurs: currentUsers.filter((user) => user.role === 'VOYAGEUR').length,
-      hotes: currentUsers.filter((user) => user.role === 'HOTE').length,
-      admins: currentUsers.filter((user) => user.role === 'ADMIN').length,
-    }),
-    [currentUsers]
-  );
+interface Statistics {
+  userCount: number;
+  logementCount: number;
+  reservationCount: number;
+  pendingLogementCount: number;
+  monthlyReservations: { month: string; count: number }[];
+  monthlyRevenues: { month: string; total: number }[];
+  userByRole: { role: string; count: number }[];
+}
 
-  const stats = [
-    { label: 'Utilisateurs', value: currentUsers.length || mockUsers.length, change: 'base mock synchronisee', icon: <Users size={18} /> },
-    { label: 'Logements', value: allLogements.length, change: '+2 actifs', icon: <Home size={18} /> },
-    { label: 'Réservations', value: mockReservations.length, change: '+5 cette semaine', icon: <ClipboardList size={18} /> },
-    { label: 'En attente', value: pendingLogements.length, change: 'À valider', icon: <ShieldCheck size={18} /> },
+interface ApiUser {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: 'VOYAGEUR' | 'HOTE' | 'ADMIN';
+  status: 'ACTIF' | 'SUSPENDU' | 'BANNI';
+  avatar: string | null;
+  createdAt: string;
+}
+
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const monthLabel = (yyyyMm: string) => {
+  const [y, m] = yyyyMm.split('-');
+  return `${MONTHS[Number(m) - 1]} ${y}`;
+};
+
+const AdminDashboardPage = () => {
+  const [stats, setStats] = useState<Statistics | null>(null);
+  const [currentUsers, setCurrentUsers] = useState<ApiUser[]>([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [statsResponse, users] = await Promise.all([
+          adminApi.getStatistics() as Promise<{ statistics: Statistics }>,
+          adminApi.getAllUsers() as Promise<ApiUser[]>,
+        ]);
+        setStats(statsResponse.statistics);
+        setCurrentUsers([...users].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+      } catch (err: unknown) {
+        setError((err as Error).message || 'Impossible de charger le tableau de bord.');
+      }
+    };
+    load();
+  }, []);
+
+  const roleCounts = useMemo(() => {
+    const count = (role: string) => stats?.userByRole.find((r) => r.role === role)?.count ?? 0;
+    return { voyageurs: count('VOYAGEUR'), hotes: count('HOTE'), admins: count('ADMIN') };
+  }, [stats]);
+
+  // Les 6 derniers mois renvoyés par l'API, du plus ancien au plus récent
+  const monthlyReservations = [...(stats?.monthlyReservations ?? [])].reverse();
+  const maxReservations = Math.max(1, ...monthlyReservations.map((m) => m.count));
+
+  const statCards = [
+    { label: 'Utilisateurs', value: stats?.userCount ?? '—', change: `${roleCounts.hotes} hôtes`, icon: <Users size={18} /> },
+    { label: 'Logements', value: stats?.logementCount ?? '—', change: 'toutes annonces', icon: <Home size={18} /> },
+    { label: 'Réservations', value: stats?.reservationCount ?? '—', change: 'tous statuts', icon: <ClipboardList size={18} /> },
+    { label: 'En attente', value: stats?.pendingLogementCount ?? '—', change: 'À valider', icon: <ShieldCheck size={18} /> },
   ];
 
   return (
@@ -41,10 +85,11 @@ const AdminDashboardPage = () => {
       <div className={dStyles.pageHeader}>
         <h1 className={dStyles.pageTitle}>Dashboard Admin</h1>
         <p className={dStyles.pageSubtitle}>Vue d'ensemble de la plateforme HERGO</p>
+        {error && <p className={dStyles.pageSubtitle} style={{ color: 'var(--color-error, #e57373)' }}>{error}</p>}
       </div>
 
       <div className={dStyles.statsGrid}>
-        {stats.map((s) => (
+        {statCards.map((s) => (
           <div key={s.label} className={dStyles.statCard}>
             <div className={dStyles.statIcon}>{s.icon}</div>
             <span className={dStyles.statLabel}>{s.label}</span>
@@ -59,10 +104,11 @@ const AdminDashboardPage = () => {
         <div className={styles.chartCard}>
           <h3 className={styles.chartTitle}><TrendingUp size={16} /> Réservations (6 derniers mois)</h3>
           <div className={styles.miniBarChart}>
-            {[18, 24, 20, 35, 28, 32].map((v, i) => (
-              <div key={i} className={styles.barGroup}>
-                <div className={styles.bar} style={{ height: `${(v / 35) * 100}%` }} />
-                <span className={styles.barLabel}>{['S', 'O', 'N', 'D', 'J', 'F'][i]}</span>
+            {monthlyReservations.length === 0 && <span className={styles.barLabel}>Aucune réservation</span>}
+            {monthlyReservations.map((m) => (
+              <div key={m.month} className={styles.barGroup} title={`${m.count} réservation(s)`}>
+                <div className={styles.bar} style={{ height: `${(m.count / maxReservations) * 100}%` }} />
+                <span className={styles.barLabel}>{monthLabel(m.month).slice(0, 4)}</span>
               </div>
             ))}
           </div>
@@ -80,7 +126,7 @@ const AdminDashboardPage = () => {
                 <div className={styles.pieDot} style={{ background: color }} />
                 <span className={styles.pieLabel}>{label}</span>
                 <div className={styles.pieBar}>
-                  <div className={styles.pieBarFill} style={{ width: `${(count / Math.max(currentUsers.length || 1, 1)) * 100}%`, background: color }} />
+                  <div className={styles.pieBarFill} style={{ width: `${(count / Math.max(stats?.userCount || 1, 1)) * 100}%`, background: color }} />
                 </div>
                 <span className={styles.pieCount}>{count}</span>
               </div>
@@ -89,16 +135,13 @@ const AdminDashboardPage = () => {
         </div>
 
         <div className={styles.chartCard}>
-          <h3 className={styles.chartTitle}><DollarSign size={16} /> Revenus mensuels (FCFA)</h3>
+          <h3 className={styles.chartTitle}><DollarSign size={16} /> Volume réservé par mois (FCFA)</h3>
           <div className={styles.revenueList}>
-            {[
-              { mois: 'Décembre', val: '10 500 000' },
-              { mois: 'Janvier', val: '8 400 000' },
-              { mois: 'Février', val: '9 600 000' },
-            ].map(({ mois, val }) => (
-              <div key={mois} className={styles.revenueRow}>
-                <span className={styles.revMois}>{mois}</span>
-                <span className={styles.revVal}>{val} FCFA</span>
+            {(stats?.monthlyRevenues ?? []).length === 0 && <span className={styles.revMois}>Aucun revenu enregistré</span>}
+            {(stats?.monthlyRevenues ?? []).slice(0, 3).map(({ month, total }) => (
+              <div key={month} className={styles.revenueRow}>
+                <span className={styles.revMois}>{monthLabel(month)}</span>
+                <span className={styles.revVal}>{total.toLocaleString('fr-FR')} FCFA</span>
               </div>
             ))}
           </div>
@@ -113,7 +156,7 @@ const AdminDashboardPage = () => {
             <tr><th>Utilisateur</th><th>Rôle</th><th>Date inscription</th><th>Statut</th></tr>
           </thead>
           <tbody>
-            {(currentUsers.length ? currentUsers : [])
+            {currentUsers
               .filter(u => u.role !== 'ADMIN')
               .slice(0, 4)
               .map((u) => (

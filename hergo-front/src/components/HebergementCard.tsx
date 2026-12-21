@@ -44,7 +44,7 @@ const HebergementCard = ({ hebergement }: HebergementCardProps) => {
           <h3 className={styles.name}>{hebergement.name}</h3>
           <div className={styles.rating}>
             <Star size={14} className={styles.starIcon} fill="currentColor" />
-            <span className={styles.ratingValue}>{hebergement.rating}</span>
+            <span className={styles.ratingValue}>{hebergement.reviewCount ? hebergement.rating : 'Nouveau'}</span>
           </div>
         </div>
 
