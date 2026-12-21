@@ -8,7 +8,7 @@ import im7 from '../assets/im7.jpeg';
 import im8 from '../assets/im8.jpeg';
 import im9 from '../assets/im9.jpeg';
 
-export type HebergementType = 'Villa' | 'Hôtel';
+export type HebergementType = 'Villa' | 'Hôtel' | 'Appartement' | 'Chambre' | 'Autre';
 
 export type Equipment = 'piscine' | 'wifi' | 'parking' | 'cuisine' | 'climatisation' | 'machine_a_laver' | 'bar' | 'terrasse' | 'jardin' | 'service_menage';
 

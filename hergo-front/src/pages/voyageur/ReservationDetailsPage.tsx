@@ -2,12 +2,11 @@ import { useState, useEffect } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   CalendarDays, MapPin, Users, CreditCard, CheckCircle, XCircle, ChevronLeft,
-  Phone, Mail, Clock, FileText
+  Clock
 } from 'lucide-react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { reservationsApi } from '../../core/api/api';
-import hostImg from '../../assets/im7.jpeg';
+import { logementsApi, paymentsApi, reservationsApi } from '../../core/api/api';
 import styles from './ReservationDetailsPage.module.css';
 
 interface Reservation {
@@ -31,6 +30,28 @@ interface Reservation {
   imageUrl?: string;
 }
 
+interface Payment {
+  id: number;
+  idReservation: number;
+  paymentMethod: 'WAVE' | 'ORANGE_MONEY' | 'STRIPE';
+  amount: number;
+  status: string;
+  transactionReference: string;
+  createdAt: string;
+}
+
+interface Host {
+  firstName: string;
+  lastName: string;
+  avatar?: string | null;
+}
+
+const METHOD_LABEL: Record<Payment['paymentMethod'], string> = {
+  WAVE: 'Wave',
+  ORANGE_MONEY: 'Orange Money',
+  STRIPE: 'Carte bancaire',
+};
+
 const ReservationDetailsPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -39,13 +60,23 @@ const ReservationDetailsPage = () => {
   const [error, setError] = useState('');
   const [isCanceling, setIsCanceling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [host, setHost] = useState<Host | null>(null);
 
   useEffect(() => {
     const fetchReservation = async () => {
       try {
         if (!id) return;
         const response = await reservationsApi.getById(id) as unknown as { reservation: Reservation };
-        setReservation(response.reservation);
+        const r = response.reservation;
+        setReservation(r);
+        // Paiements enregistrés pour cette réservation et hôte du logement
+        const [allPayments, logementResponse] = await Promise.all([
+          paymentsApi.getAll() as Promise<Payment[]>,
+          logementsApi.getById(r.idLogement).catch(() => null) as Promise<{ logement?: { proprietaire?: Host } } | null>,
+        ]);
+        setPayments(allPayments.filter((pay) => pay.idReservation === r.id && pay.status === 'SUCCESS'));
+        setHost(logementResponse?.logement?.proprietaire ?? null);
       } catch (err: unknown) {
         const error = err as Error;
         setError(error.message || 'Erreur lors du chargement de la réservation');
@@ -161,23 +192,24 @@ const ReservationDetailsPage = () => {
                   <span className={styles.detailValue}>{reservation.nombrePersonnes} personne{reservation.nombrePersonnes > 1 ? 's' : ''}</span>
                 </div>
 
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}><FileText size={14} /> Type de chambre</span>
-                  <span className={styles.detailValue}>Chambre standard</span>
-                </div>
               </div>
 
               <hr className={styles.separator} />
 
               <div className={styles.hostSection}>
-                <h3 className={styles.subtitle}>Contact hôte</h3>
+                <h3 className={styles.subtitle}>Votre hôte</h3>
                 <div className={styles.hostInfo}>
-                  <img src={hostImg} alt="Hôte" className={styles.hostAvatar} />
+                  {host && (
+                    <img
+                      src={host.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(`${host.firstName} ${host.lastName}`)}`}
+                      alt="Hôte"
+                      className={styles.hostAvatar}
+                    />
+                  )}
                   <div>
-                    <div className={styles.hostName}>Fatou Seck</div>
+                    <div className={styles.hostName}>{host ? `${host.firstName} ${host.lastName}` : '—'}</div>
                     <div className={styles.hostContact}>
-                      <span><Phone size={12} /> +221 77 800 00 00</span>
-                      <span><Mail size={12} /> fatou.seck@hergo.sn</span>
+                      <span>Les échanges se font via les notifications HERGO.</span>
                     </div>
                   </div>
                 </div>
@@ -188,13 +220,10 @@ const ReservationDetailsPage = () => {
               <h2 className={styles.sectionTitle}>Conditions d'annulation</h2>
               <div className={styles.cancellationPolicy}>
                 <div className={styles.policyItem}>
-                  <strong>Annulation gratuite</strong> jusqu'à 7 jours avant l'arrivée
+                  <strong>Annulation possible</strong> tant que le séjour n'est pas terminé.
                 </div>
                 <div className={styles.policyItem}>
-                  <strong>Annulation partielle</strong> entre 3 et 6 jours avant l'arrivée (50% du montant)
-                </div>
-                <div className={styles.policyItem}>
-                  <strong>Annulation non remboursable</strong> moins de 3 jours avant l'arrivée
+                  Les règles de remboursement ne sont pas encore appliquées dans ce prototype.
                 </div>
               </div>
             </div>
@@ -207,21 +236,34 @@ const ReservationDetailsPage = () => {
               
               <div className={styles.paymentSummary}>
                 <div className={styles.paymentRow}>
-                  <span>Prix total</span>
+                  <span>Prix du séjour</span>
                   <span>{reservation.prixTotal.toLocaleString('fr-FR')} FCFA</span>
                 </div>
+                <div className={styles.paymentRow}>
+                  <span>Déjà payé</span>
+                  <span>{payments.reduce((acc, pay) => acc + pay.amount, 0).toLocaleString('fr-FR')} FCFA</span>
+                </div>
                 <div className={styles.paymentTotal}>
-                  <span>Total</span>
-                  <span>{reservation.prixTotal.toLocaleString('fr-FR')} FCFA</span>
+                  <span>Reste à payer</span>
+                  <span>{Math.max(0, reservation.prixTotal - payments.reduce((acc, pay) => acc + pay.amount, 0)).toLocaleString('fr-FR')} FCFA</span>
                 </div>
               </div>
 
               <div className={styles.paymentMethod}>
-                <div className={styles.methodRow}>
-                  <CreditCard size={16} />
-                  <span>Paiement par carte bancaire</span>
-                </div>
-                <div className={styles.cardNumber}>•••• •••• •••• 4242</div>
+                {payments.length === 0 ? (
+                  <div className={styles.methodRow}>
+                    <CreditCard size={16} />
+                    <span>Aucun paiement en ligne : règlement à l'arrivée</span>
+                  </div>
+                ) : payments.map((pay) => (
+                  <div key={pay.id}>
+                    <div className={styles.methodRow}>
+                      <CreditCard size={16} />
+                      <span>{METHOD_LABEL[pay.paymentMethod]} (simulé) — {pay.amount.toLocaleString('fr-FR')} FCFA</span>
+                    </div>
+                    <div className={styles.cardNumber}>Réf. {pay.transactionReference}</div>
+                  </div>
+                ))}
               </div>
 
               <div className={styles.actionButtons}>
@@ -238,7 +280,9 @@ const ReservationDetailsPage = () => {
                 )}
                 
                 {reservation.statut === 'EN_ATTENTE' && (
-                  <button className={styles.confirmBtn}>Confirmer la réservation</button>
+                  <button className={styles.cancelBtn} onClick={() => setShowCancelConfirm(true)}>
+                    Annuler la réservation
+                  </button>
                 )}
               </div>
             </div>

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   LayoutGrid, Home, Plus, ClipboardList, Calendar,
   ChevronLeft, ChevronRight, CheckCircle, Clock,
 } from 'lucide-react';
 import DashboardLayout from '../../components/DashboardLayout';
-import { mockReservations } from '../../data/adminMockData';
+import { useHostReservations, type HostReservation } from '../../hooks/useHostReservations';
 import dStyles from '../../components/DashboardLayout.module.css';
 import styles from './CalendrierPage.module.css';
 
@@ -38,9 +38,10 @@ const parseDate = (str: string): Date | null => {
 };
 
 // Build a map of day strings → reservation status
-const buildDateMap = () => {
+const buildDateMap = (reservations: HostReservation[]) => {
   const map: Record<string, { status: 'confirmée' | 'en attente'; villaName: string }> = {};
-  for (const r of mockReservations) {
+  // Seules les réservations en attente ou confirmées occupent le calendrier
+  for (const r of reservations.filter((x) => x.status === 'confirmée' || x.status === 'en attente')) {
     const start = parseDate(r.dateArrivee);
     const end = parseDate(r.dateDepart);
     if (!start || !end) continue;
@@ -56,9 +57,9 @@ const buildDateMap = () => {
   return map;
 };
 
-const dateMap = buildDateMap();
-
 const CalendrierPage = () => {
+  const { reservations } = useHostReservations();
+  const dateMap = useMemo(() => buildDateMap(reservations), [reservations]);
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
@@ -186,8 +187,8 @@ const CalendrierPage = () => {
             </tr>
           </thead>
           <tbody>
-            {mockReservations
-              .filter((r) => r.status !== 'annulée')
+            {reservations
+              .filter((r) => r.status === 'confirmée' || r.status === 'en attente')
               .map((r) => (
                 <tr key={r.id}>
                   <td>

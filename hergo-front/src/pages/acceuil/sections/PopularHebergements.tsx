@@ -1,10 +1,14 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import HebergementCard from '../../../components/HebergementCard';
-import { hebergements } from '../../../data/mockData';
+import { usePublishedLogements } from '../../../hooks/usePublishedLogements';
 import styles from './PopularHebergements.module.css';
 
 const PopularHebergements = () => {
+  const { logements } = usePublishedLogements();
+  // Les mieux notés en premier
+  const populaires = [...logements].sort((a, b) => b.rating - a.rating).slice(0, 8);
+
   return (
     <section className={styles.section}>
       <div className={styles.inner}>
@@ -14,7 +18,7 @@ const PopularHebergements = () => {
         </p>
 
         <div className={styles.grid}>
-          {hebergements.map((h) => (
+          {populaires.map((h) => (
             <HebergementCard key={h.id} hebergement={h} />
           ))}
         </div>

@@ -5,7 +5,8 @@ import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
 import VoyageurLayout from '../../components/VoyageurLayout';
 import { useAuth } from '../../hooks/useAuth';
-import { hebergements, poolImage, kitchenImage, EQUIPMENTS, type Equipment } from '../../data/mockData';
+import { poolImage, kitchenImage, EQUIPMENTS, type Equipment } from '../../data/mockData';
+import { usePublishedLogements } from '../../hooks/usePublishedLogements';
 import videoOne from '../../assets/video 1.mp4';
 import videoTwo from '../../assets/video2.mp4';
 import imageOne from '../../assets/image1.jpeg';
@@ -24,7 +25,7 @@ import imEight from '../../assets/im8.jpeg';
 import imNine from '../../assets/im9.jpeg';
 import styles from './LogementsPage.module.css';
 
-const TYPES = ['Tous', 'Villa', 'Hôtel'];
+const TYPES = ['Tous', 'Villa', 'Appartement', 'Chambre', 'Hôtel', 'Autre'];
 const PRIX_MAX_OPTIONS = [
   { label: 'Tous les budgets', value: 0 },
   { label: "Jusqu'à 50 000 FCFA", value: 50000 },
@@ -78,6 +79,7 @@ const LogementsPage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
+  const { logements: hebergements, loading: loadingLogements, error: logementsError } = usePublishedLogements();
 
   const [searchText, setSearchText] = useState(searchParams.get('destination') ?? '');
   const [typeFilter, setTypeFilter] = useState('Tous');
@@ -101,7 +103,7 @@ const LogementsPage = () => {
 
       return matchSearch && matchType && matchPrice && matchNote && matchEquipments;
     });
-  }, [searchText, typeFilter, prixMax, noteMin, selectedEquipments]);
+  }, [hebergements, searchText, typeFilter, prixMax, noteMin, selectedEquipments]);
 
   const toggleEquipment = (equipment: Equipment) => {
     setSelectedEquipments((prev) =>
@@ -263,7 +265,9 @@ const LogementsPage = () => {
         <div className={styles.gridInner}>
           <div className={styles.gridHeader}>
             <span className={styles.resultCount}>
-              {filtered.length} hébergement{filtered.length !== 1 ? 's' : ''} trouvé{filtered.length !== 1 ? 's' : ''}
+              {loadingLogements
+                ? 'Chargement des logements…'
+                : logementsError || `${filtered.length} hébergement${filtered.length !== 1 ? 's' : ''} trouvé${filtered.length !== 1 ? 's' : ''}`}
             </span>
           </div>
 
@@ -293,7 +297,7 @@ const LogementsPage = () => {
                     <div className={styles.propertyOverlay} />
                     <span className={styles.typeBadge}>{h.type}</span>
                     <span className={styles.ratingBadge}>
-                      <Star size={10} fill="currentColor" /> {h.rating}
+                      <Star size={10} fill="currentColor" /> {h.reviewCount ? h.rating : 'Nouveau'}
                     </span>
                   </div>
                   <div className={styles.propertyInfo}>

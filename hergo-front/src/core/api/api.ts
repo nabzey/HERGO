@@ -1,5 +1,3 @@
-import { mockTravelApi } from '../../services/mockTravelApi';
-
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:5000/api';
 
@@ -157,17 +155,8 @@ export const logementsApi = {
   getMyLogements: async () =>
     extractList<unknown>(await apiRequest('/logements/me'), 'logements'),
   
-  getById: async (id: string | number) => {
-    try {
-      return await apiRequest<unknown>(`/logements/${id}`);
-    } catch (error) {
-      const logement = mockTravelApi.getLogementById(Number(id));
-      if (!logement) {
-        throw error;
-      }
-      return { logement };
-    }
-  },
+  getById: (id: string | number) =>
+    apiRequest<unknown>(`/logements/${id}`),
   
   create: async (data: unknown) =>
     extractItem<unknown>(await apiRequest('/logements', { method: 'POST', body: data }), 'logement'),
@@ -202,39 +191,15 @@ export const logementsApi = {
 
 // Reservations API
 export const reservationsApi = {
-  getAll: async () => {
-    try {
-      return extractList<unknown>(await apiRequest('/reservations'), 'reservations');
-    } catch {
-      return mockTravelApi.getReservations();
-    }
-  },
+  getAll: async () =>
+    extractList<unknown>(await apiRequest('/reservations'), 'reservations'),
   
-  getById: async (id: string | number) => {
-    try {
-      return await apiRequest<unknown>(`/reservations/${id}`);
-    } catch (error) {
-      const reservation = mockTravelApi.getReservationById(Number(id));
-      if (!reservation) {
-        throw error;
-      }
-      return { reservation };
-    }
-  },
+  getById: (id: string | number) =>
+    apiRequest<unknown>(`/reservations/${id}`),
   
-  create: async (data: unknown) => {
-    try {
-      return extractItem<unknown>(await apiRequest('/reservations', { method: 'POST', body: data }), 'reservation');
-    } catch {
-      const reservation = mockTravelApi.createReservation(data as {
-        idLogement: number;
-        dateDebut: string;
-        dateFin: string;
-        nombrePersonnes: number;
-      });
-      return reservation;
-    }
-  },
+  // Pas de repli local : un refus du serveur (dates indisponibles…) doit être affiché tel quel
+  create: async (data: unknown) =>
+    extractItem<unknown>(await apiRequest('/reservations', { method: 'POST', body: data }), 'reservation'),
   
   updateStatus: async (id: string | number, data: { statut?: string; status?: string }) =>
     extractItem<unknown>(
@@ -245,13 +210,8 @@ export const reservationsApi = {
       'reservation'
     ),
   
-  cancel: async (id: string | number) => {
-    try {
-      return await apiRequest<unknown>(`/reservations/${id}/cancel`, { method: 'PUT' });
-    } catch {
-      return mockTravelApi.cancelReservation(Number(id));
-    }
-  },
+  cancel: (id: string | number) =>
+    apiRequest<unknown>(`/reservations/${id}/cancel`, { method: 'PUT' }),
   
   delete: (id: string | number) =>
     apiRequest<unknown>(`/reservations/${id}`, { method: 'DELETE' }),
@@ -355,6 +315,8 @@ export const reclamationsApi = {
 
 // Payments API
 export const paymentsApi = {
+  getAll: async () =>
+    extractList<unknown>(await apiRequest('/payments'), 'payments'),
   createIntent: (data: { reservationId: number; paymentType: string }) =>
     apiRequest<any>('/payments/create-intent', { method: 'POST', body: data }),
   simulateMobileMoney: (data: { reservationId: number; amount: number; method: string; phoneNumber: string }) =>
@@ -387,37 +349,15 @@ export const settingsApi = {
 
 // Favoris API
 export const favorisApi = {
-  getAll: async () => {
-    try {
-      return extractList<unknown>(await apiRequest('/favoris'), 'favoris');
-    } catch {
-      return mockTravelApi.getFavoris();
-    }
-  },
+  getAll: async () =>
+    extractList<unknown>(await apiRequest('/favoris'), 'favoris'),
   
-  add: async (idLogement: number) => {
-    try {
-      return await apiRequest<unknown>('/favoris', { method: 'POST', body: { idLogement } });
-    } catch {
-      return mockTravelApi.addFavori(idLogement);
-    }
-  },
+  add: (idLogement: number) =>
+    apiRequest<unknown>('/favoris', { method: 'POST', body: { idLogement } }),
   
-  remove: async (idLogement: number) => {
-    try {
-      return await apiRequest<unknown>(`/favoris/${idLogement}`, { method: 'DELETE' });
-    } catch {
-      mockTravelApi.removeFavori(idLogement);
-      return { success: true };
-    }
-  },
+  remove: (idLogement: number) =>
+    apiRequest<unknown>(`/favoris/${idLogement}`, { method: 'DELETE' }),
   
-  check: async (idLogement: number) => {
-    try {
-      const result = await apiRequest<{ isFavori: boolean }>(`/favoris/check/${idLogement}`);
-      return result.isFavori;
-    } catch {
-      return mockTravelApi.isFavori(idLogement);
-    }
-  },
+  check: async (idLogement: number) =>
+    (await apiRequest<{ isFavori: boolean }>(`/favoris/check/${idLogement}`)).isFavori,
 };

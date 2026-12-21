@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { logementsApi, favorisApi } from '../../core/api/api';
+import { logementsApi, favorisApi, reviewsApi } from '../../core/api/api';
 import toast from 'react-hot-toast';
 import styles from './LogementDetailPage.module.css';
 
@@ -49,11 +49,18 @@ const LogementDetailPage = () => {
           return;
         }
 
-        setVilla(v);
+        // Avis réels du logement (route publique)
+        const reviews = await reviewsApi.getByLogement(logementId);
+        setVilla({ ...v, reviews });
 
-        // Fetch favori status
-        const isFav = await favorisApi.check(logementId);
-        setIsFavorite(isFav);
+        // Statut favori : seulement pour un utilisateur connecté (la route exige un jeton)
+        if (localStorage.getItem('hergoToken')) {
+          try {
+            setIsFavorite(await favorisApi.check(logementId));
+          } catch {
+            setIsFavorite(false);
+          }
+        }
 
         // Fetch reservations to check busy dates (simplified logic)
         // Note: idealement on aurait un endpoint /logements/:id/busy-dates
@@ -183,25 +190,27 @@ const LogementDetailPage = () => {
             {/* Global score */}
             <div className={styles.ratingBox}>
               <div className={styles.ratingTopRow}>
-                <div className={styles.ratingLabel}>Très bien</div>
+                <div className={styles.ratingLabel}>{!villa.rating ? 'Nouveau' : villa.rating >= 4.5 ? 'Excellent' : villa.rating >= 4 ? 'Très bien' : 'Bien'}</div>
                 <div className={styles.ratingBadge}>
-                  {(villa.rating || 4.5).toFixed(1).replace('.', ',')}
+                  {villa.rating ? villa.rating.toFixed(1).replace('.', ',') : '—'}
                 </div>
               </div>
               <p className={styles.experiencesCount}>
-                {(villa.reviewCount || 12).toLocaleString('fr-FR')} expériences vécues
+                {(villa.reviewCount ?? 0).toLocaleString('fr-FR')} expérience(s) vécue(s)
               </p>
             </div>
 
-            {/* Featured review (mock for now as real reviews are not fetched) */}
-            <div className={styles.reviewQuoteBox}>
-              <p className={styles.reviewQuoteTitle}>
-                Ce que les voyageurs adorent :
-              </p>
-              <p className={styles.reviewQuoteText}>
-                « Un séjour inoubliable dans un cadre idyllique. Le confort est au rendez-vous. »
-              </p>
-            </div>
+            {/* Avis mis en avant : le plus récent, s'il existe */}
+            {villa.reviews?.length > 0 && (
+              <div className={styles.reviewQuoteBox}>
+                <p className={styles.reviewQuoteTitle}>
+                  Ce que les voyageurs en disent :
+                </p>
+                <p className={styles.reviewQuoteText}>
+                  « {villa.reviews[0].commentaire} »
+                </p>
+              </div>
+            )}
 
             {/* Map */}
             <div className={styles.mapBox}>
@@ -241,8 +250,8 @@ const LogementDetailPage = () => {
               <div className={styles.metaRow}>
                 <div className={styles.ratingInline}>
                   <Star size={14} fill="currentColor" className={styles.starIcon} />
-                  <strong>{villa.rating || 4.5}</strong>
-                  <span className={styles.reviewCountInline}>({villa.reviewCount || 12} avis)</span>
+                  <strong>{villa.rating ?? '—'}</strong>
+                  <span className={styles.reviewCountInline}>({villa.reviewCount ?? 0} avis)</span>
                 </div>
                 <span className={styles.metaDot}>·</span>
                 <div className={styles.locationInline}>
@@ -258,7 +267,7 @@ const LogementDetailPage = () => {
               <div>
                 <p className={styles.hostedBy}>Hébergement proposé par</p>
                 <p className={styles.hostName}>{villa.proprietaire?.firstName || 'Hôte'} {villa.proprietaire?.lastName || ''}</p>
-                <p className={styles.hostSince}>Hôte vérifié · Note 4.8/5</p>
+                <p className={styles.hostSince}>Annonce vérifiée par HERGO</p>
               </div>
             </div>
 
@@ -315,7 +324,7 @@ const LogementDetailPage = () => {
               <div className={styles.reviewsHeader}>
                 <Star size={18} fill="currentColor" className={styles.starIcon} />
                 <h2 className={styles.sectionTitle}>
-                  {(villa.rating || 4.5).toFixed(1)} · {villa.reviews?.length || 0} avis
+                  {villa.rating ? villa.rating.toFixed(1) : 'Nouveau'} · {villa.reviews?.length || 0} avis
                 </h2>
               </div>
               {villa.reviews && villa.reviews.length > 0 && (
@@ -361,8 +370,8 @@ const LogementDetailPage = () => {
 
               <div className={styles.ratingSmall}>
                 <Star size={12} fill="currentColor" className={styles.starIcon} />
-                <strong>{villa.rating || 4.5}</strong>
-                <span className={styles.reviewCountSmall}>({villa.reviewCount || 12} avis)</span>
+                <strong>{villa.rating ?? '—'}</strong>
+                <span className={styles.reviewCountSmall}>({villa.reviewCount ?? 0} avis)</span>
               </div>
 
               <div className={`${styles.dateGrid} ${dateError ? styles.dateGridError : ''}`} style={dateError ? { border: '1px solid #ef4444', borderRadius: '8px', padding: '4px' } : {}}>
