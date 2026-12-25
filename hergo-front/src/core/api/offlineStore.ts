@@ -39,6 +39,7 @@ const seedLogements = (): Record<string, unknown>[] =>
     type: h.type,
     ville: h.location,
     location: h.location,
+    prixJour: h.pricePerNight,
     prixParNuit: h.pricePerNight,
     pricePerNight: h.pricePerNight,
     noteMoyenne: h.rating,

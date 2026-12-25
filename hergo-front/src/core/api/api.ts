@@ -158,10 +158,18 @@ export const usersApi = {
     extractList<unknown>(await apiRequest('/users/notifications'), 'notifications'),
 };
 
+const isDeployedWithoutBackend = (): boolean =>
+  typeof window !== 'undefined' &&
+  !['localhost', '127.0.0.1'].includes(window.location.hostname) &&
+  API_BASE_URL.includes('localhost');
+
 const withOfflineFallback = async <T>(
   request: () => Promise<T>,
   fallback: () => T
 ): Promise<T> => {
+  if (isDeployedWithoutBackend()) {
+    return fallback();
+  }
   try {
     return await request();
   } catch (error) {
