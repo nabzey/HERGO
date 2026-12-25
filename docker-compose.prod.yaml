@@ -1,45 +1,50 @@
+# PRODUCTION (serveur) : utilise les images publiées par le pipeline CI sur Docker Hub.
+# Lancement : docker compose -f docker-compose.prod.yaml up -d
+# Les variables sont lues dans le fichier .env placé à côté (voir .env.example).
+# Aucune valeur par défaut pour les secrets : le démarrage échoue si l'une manque.
 services:
-  hergo-back:
-    image: zeynabba/hergo:back
-    container_name: hergo_back_app
+  hergo-front:
+    image: ${DOCKERHUB_USERNAME:-zeynabba}/hergo:front
+    container_name: hergo_front_app
+    # Seul point d'entrée public : nginx sert le site et relaie /api vers le backend
     ports:
-      - "5000:5000"
+      - "80:80"
+    depends_on:
+      - hergo-back
+    restart: unless-stopped
+
+  hergo-back:
+    image: ${DOCKERHUB_USERNAME:-zeynabba}/hergo:back
+    container_name: hergo_back_app
+    # Pas de port publié : le backend n'est joignable que par nginx, dans le réseau Docker
     environment:
-      DATABASE_URL: postgres://${DB_USER:-zeynab}:${DB_PASSWORD:-nouveaumotdepasse}@hergo-db:5432/hergo?schema=public
-      JWT_SECRET: ${JWT_SECRET:-hergo-secret-key}
-      JWT_EXPIRES_IN: 24h
-      NODE_ENV: production
-      PORT: 5000
-      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
-      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
-      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
-      CLOUDINARY_FOLDER: hergo
-      BREVO_API_KEY: ${BREVO_API_KEY:-}
-      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
-      CORS_ORIGIN: http://${EC2_HOST:-localhost}
+      DATABASE_URL: jdbc:postgresql://hergo-db:5432/hergo
+      DB_USER: ${DB_USER:?DB_USER manquant}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant (32 caractères minimum)}
+      CORS_ORIGINS: ${PUBLIC_URL:?PUBLIC_URL manquant (ex. http://mon-domaine.sn)}
+      PUBLIC_BASE_URL: ${PUBLIC_URL}/api
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       hergo-db:
         condition: service_healthy
     restart: unless-stopped
 
-  hergo-front:
-    image: zeynabba/hergo:front
-    container_name: hergo_front_app
-    ports:
-      - "8080:80"
-    restart: unless-stopped
-
   hergo-db:
     image: postgres:16
     container_name: hergo_postgres
+    # Pas de port publié : la base n'est pas accessible depuis Internet
     environment:
       POSTGRES_DB: hergo
-      POSTGRES_USER: ${DB_USER:-zeynab}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-nouveaumotdepasse}
+      POSTGRES_USER: ${DB_USER:?DB_USER manquant}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-zeynab} -d hergo"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d hergo"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -47,3 +52,4 @@ services:
 
 volumes:
   pg_data:
+  uploads:

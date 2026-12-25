@@ -33,3 +33,7 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+
+# Ignored folders
+diagrammes/
+hergo-back/

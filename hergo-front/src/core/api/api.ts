@@ -1,3 +1,5 @@
+import { isServerOfflineError, offlineStore } from './offlineStore';
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:5000/api';
 
@@ -103,13 +105,24 @@ export const authApi = {
     phoneCountryCode?: string;
     phoneNationalNumber?: string;
   }) =>
-    apiRequest<{ user: unknown; token?: string; refreshToken?: string; continuationLink?: string }>('/auth/register', { method: 'POST', body: data }),
+    withOfflineFallback(
+      () =>
+        apiRequest<{ user: unknown; token?: string; refreshToken?: string; continuationLink?: string }>('/auth/register', { method: 'POST', body: data }),
+      () => offlineStore.registerUser(data)
+    ),
   
   login: (data: { email: string; password: string }) =>
-    apiRequest<{ user: unknown; token: string; refreshToken?: string }>('/auth/login', { method: 'POST', body: data }),
+    withOfflineFallback(
+      () =>
+        apiRequest<{ user: unknown; token: string; refreshToken?: string }>('/auth/login', { method: 'POST', body: data }),
+      () => offlineStore.loginUser(data)
+    ),
   
   getCurrentUser: () =>
-    apiRequest<unknown>('/auth/me'),
+    withOfflineFallback(
+      () => apiRequest<unknown>('/auth/me'),
+      () => offlineStore.getCurrentUser()
+    ),
   
   forgotPassword: (email: string) =>
     apiRequest<{ message: string }>('/auth/forgot-password', { method: 'POST', body: { email } }),
@@ -145,27 +158,67 @@ export const usersApi = {
     extractList<unknown>(await apiRequest('/users/notifications'), 'notifications'),
 };
 
+const isDeployedWithoutBackend = (): boolean =>
+  typeof window !== 'undefined' &&
+  !['localhost', '127.0.0.1'].includes(window.location.hostname) &&
+  API_BASE_URL.includes('localhost');
+
+const withOfflineFallback = async <T>(
+  request: () => Promise<T>,
+  fallback: () => T
+): Promise<T> => {
+  if (isDeployedWithoutBackend()) {
+    return fallback();
+  }
+  try {
+    return await request();
+  } catch (error) {
+    if (isServerOfflineError(error)) {
+      return fallback();
+    }
+    throw error;
+  }
+};
+
 // Logements API
 export const logementsApi = {
   getAll: async (params?: Record<string, string>) => {
     const queryString = params ? '?' + new URLSearchParams(params).toString() : '';
-    return extractList<unknown>(await apiRequest(`/logements${queryString}`), 'logements');
+    return withOfflineFallback(
+      async () => extractList<unknown>(await apiRequest(`/logements${queryString}`), 'logements'),
+      () => offlineStore.getLogements()
+    );
   },
   
   getMyLogements: async () =>
-    extractList<unknown>(await apiRequest('/logements/me'), 'logements'),
+    withOfflineFallback(
+      async () => extractList<unknown>(await apiRequest('/logements/me'), 'logements'),
+      () => offlineStore.getLogements()
+    ),
   
   getById: (id: string | number) =>
-    apiRequest<unknown>(`/logements/${id}`),
+    withOfflineFallback(
+      () => apiRequest<unknown>(`/logements/${id}`),
+      () => offlineStore.getLogementById(id)
+    ),
   
   create: async (data: unknown) =>
-    extractItem<unknown>(await apiRequest('/logements', { method: 'POST', body: data }), 'logement'),
+    withOfflineFallback(
+      async () => extractItem<unknown>(await apiRequest('/logements', { method: 'POST', body: data }), 'logement'),
+      () => offlineStore.createLogement(data)
+    ),
   
   update: async (id: string | number, data: unknown) =>
-    extractItem<unknown>(await apiRequest(`/logements/${id}`, { method: 'PUT', body: data }), 'logement'),
+    withOfflineFallback(
+      async () => extractItem<unknown>(await apiRequest(`/logements/${id}`, { method: 'PUT', body: data }), 'logement'),
+      () => offlineStore.updateLogement(id, data)
+    ),
   
   delete: (id: string | number) =>
-    apiRequest<unknown>(`/logements/${id}`, { method: 'DELETE' }),
+    withOfflineFallback(
+      () => apiRequest<unknown>(`/logements/${id}`, { method: 'DELETE' }),
+      () => offlineStore.deleteLogement(id)
+    ),
   
   uploadImage: (id: string | number, data: FormData) =>
     apiRequest<unknown>(`/logements/${id}/images/upload`, { method: 'POST', body: data }),
@@ -192,29 +245,47 @@ export const logementsApi = {
 // Reservations API
 export const reservationsApi = {
   getAll: async () =>
-    extractList<unknown>(await apiRequest('/reservations'), 'reservations'),
+    withOfflineFallback(
+      async () => extractList<unknown>(await apiRequest('/reservations'), 'reservations'),
+      () => offlineStore.getReservations()
+    ),
   
   getById: (id: string | number) =>
-    apiRequest<unknown>(`/reservations/${id}`),
+    withOfflineFallback(
+      () => apiRequest<unknown>(`/reservations/${id}`),
+      () => offlineStore.getReservationById(id)
+    ),
   
-  // Pas de repli local : un refus du serveur (dates indisponibles…) doit être affiché tel quel
   create: async (data: unknown) =>
-    extractItem<unknown>(await apiRequest('/reservations', { method: 'POST', body: data }), 'reservation'),
+    withOfflineFallback(
+      async () => extractItem<unknown>(await apiRequest('/reservations', { method: 'POST', body: data }), 'reservation'),
+      () => offlineStore.createReservation(data)
+    ),
   
   updateStatus: async (id: string | number, data: { statut?: string; status?: string }) =>
-    extractItem<unknown>(
-      await apiRequest(`/reservations/${id}/status`, {
-        method: 'PUT',
-        body: { statut: data.statut || data.status },
-      }),
-      'reservation'
+    withOfflineFallback(
+      async () =>
+        extractItem<unknown>(
+          await apiRequest(`/reservations/${id}/status`, {
+            method: 'PUT',
+            body: { statut: data.statut || data.status },
+          }),
+          'reservation'
+        ),
+      () => offlineStore.updateReservationStatus(id, data.statut || data.status || 'EN_ATTENTE')
     ),
   
   cancel: (id: string | number) =>
-    apiRequest<unknown>(`/reservations/${id}/cancel`, { method: 'PUT' }),
+    withOfflineFallback(
+      () => apiRequest<unknown>(`/reservations/${id}/cancel`, { method: 'PUT' }),
+      () => offlineStore.updateReservationStatus(id, 'ANNULEE')
+    ),
   
   delete: (id: string | number) =>
-    apiRequest<unknown>(`/reservations/${id}`, { method: 'DELETE' }),
+    withOfflineFallback(
+      () => apiRequest<unknown>(`/reservations/${id}`, { method: 'DELETE' }),
+      () => offlineStore.deleteReservation(id)
+    ),
 };
 
 // Reviews API

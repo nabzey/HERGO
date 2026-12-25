@@ -1,0 +1,90 @@
+name: Agent de revue (IA)
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-revue-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  revue:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      review_created: ${{ steps.detect-review.outputs.created }}
+    steps:
+      # pull_request_target fournit le workflow de la base. On ne checkout ni n'exécute
+      # aucun fichier de la PR dans ce job : seul le diff Git est lu par l'agent.
+      - name: Checkout trusted base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+
+      - name: Fetch pull request commit as Git data
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/review/head"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install trusted agent dependencies
+        run: python -m pip install --disable-pip-version-check -r .github/agent/requirements.txt
+
+      - name: Run review agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          python .github/agent/revue_agent.py
+          --base "$BASE_SHA" --head "$HEAD_SHA"
+          --sortie revue.md --trace trace-agent.jsonl
+
+      - name: Detect generated review
+        id: detect-review
+        if: hashFiles('revue.md') != ''
+        run: echo "created=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload agent trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trace-agent
+          path: |
+            trace-agent.jsonl
+            revue.md
+          if-no-files-found: ignore
+          retention-days: 1
+
+  publier:
+    needs: revue
+    if: needs.revue.outputs.review_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Download generated review
+        uses: actions/download-artifact@v4
+        with:
+          name: trace-agent
+          path: revue-artifact
+
+      - name: Publish review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR_NUMBER" --repo "$GH_REPO" --body-file revue-artifact/revue.md
