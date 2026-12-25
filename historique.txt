@@ -1,0 +1,41 @@
+2026-03-26  first commit
+2026-03-27  nouvelles mise a jour
+2026-03-29  news
+2026-03-31  nouveaux
+2026-04-07  mise a jour
+2026-04-07  dockeriser
+2026-04-07  news
+2026-04-07  docker
+2026-04-07  serveur prod
+2026-04-07  ok serveu
+2026-04-07  ok
+2026-04-07  test
+2026-04-07  alla baxna
+2026-04-07  tests
+2026-04-11  changements
+2026-04-17  nouvelle pages
+2026-04-21  tests
+2026-04-30  Add CI/CD workflow for Docker build and push
+2026-04-30  Update Dockerfile
+2026-04-30  Add Prisma directory copy to Dockerfile
+2026-05-10  Delete .codex
+2026-07-16  deploy: setup pipeline and production stack
+2026-07-16  fix: inject dummy database url for prisma generate during docker build
+2026-07-16  fix: upgrade typescript and allow unused variables in build
+2026-07-16  fix: relocate default private key definition to ansible.cfg to fix CI/CD key resolution
+2026-07-16  deploy: migrate to secure 3-tier AWS infrastructure with Ansible Jump Host and dynamic inventory
+2026-07-16  deploy
+2026-07-16  deploy: resolve IAM 403 by utilizing default VPC with logical security group tiering
+2026-07-16  fix: resolve React 19 npm install conflict in frontend docker build
+2026-07-16  fix: resolve stripe startup crash with safe dummy key and update ansible inventory with correct IPs
+2026-07-16  deploy: update Ansible deploy playbook and back compose template for volume hot-fix
+2026-07-16  ci: make ssh-keyscan step fail-safe to prevent pipeline failures on host changes
+2026-07-16  ci: fix SSH key formatting using intermediate environment variable
+2026-08-06  fix(infra): use dynamic Ubuntu AMI lookup and refresh generated inventory IPs
+2026-12-21  Integrate Spring Boot backend with frontend
+2026-12-21  Harden agent review and CI workflows
+2026-12-21  Update Docker Compose for Spring backend
+2026-12-21  Remove Ansible and Terraform deployment files
+2026-12-21  Remove legacy Node backend and obsolete root files
+2026-12-21  Replace Vite favicon with HERGO branding
+2026-12-23  fix frontend testing library React 19 compatibility

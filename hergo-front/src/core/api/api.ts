@@ -105,13 +105,24 @@ export const authApi = {
     phoneCountryCode?: string;
     phoneNationalNumber?: string;
   }) =>
-    apiRequest<{ user: unknown; token?: string; refreshToken?: string; continuationLink?: string }>('/auth/register', { method: 'POST', body: data }),
+    withOfflineFallback(
+      () =>
+        apiRequest<{ user: unknown; token?: string; refreshToken?: string; continuationLink?: string }>('/auth/register', { method: 'POST', body: data }),
+      () => offlineStore.registerUser(data)
+    ),
   
   login: (data: { email: string; password: string }) =>
-    apiRequest<{ user: unknown; token: string; refreshToken?: string }>('/auth/login', { method: 'POST', body: data }),
+    withOfflineFallback(
+      () =>
+        apiRequest<{ user: unknown; token: string; refreshToken?: string }>('/auth/login', { method: 'POST', body: data }),
+      () => offlineStore.loginUser(data)
+    ),
   
   getCurrentUser: () =>
-    apiRequest<unknown>('/auth/me'),
+    withOfflineFallback(
+      () => apiRequest<unknown>('/auth/me'),
+      () => offlineStore.getCurrentUser()
+    ),
   
   forgotPassword: (email: string) =>
     apiRequest<{ message: string }>('/auth/forgot-password', { method: 'POST', body: { email } }),

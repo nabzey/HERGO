@@ -2,6 +2,7 @@ import { hebergements } from '../../data/mockData';
 
 const LOGEMENTS_KEY = 'hergo_offline_logements';
 const RESERVATIONS_KEY = 'hergo_offline_reservations';
+const USERS_KEY = 'hergo_offline_users';
 
 export const isServerOfflineError = (error: unknown): boolean =>
   error instanceof Error &&
@@ -138,5 +139,54 @@ export const offlineStore = {
       list.filter((item) => String(item.id) !== String(id))
     );
     return { deleted: true };
+  },
+
+  registerUser: (data: {
+    name: string;
+    email: string;
+    password: string;
+    role: string;
+    phone?: string;
+  }): { user: Record<string, unknown>; token: string } => {
+    const users = readList<Record<string, unknown>>(USERS_KEY, () => []);
+    const nextId =
+      users.reduce((max, u) => Math.max(max, Number(u.id) || 0), 0) + 1;
+    const user: Record<string, unknown> = {
+      id: nextId,
+      name: data.name,
+      email: data.email,
+      role: data.role || 'VOYAGEUR',
+      phone: data.phone,
+    };
+    writeList(USERS_KEY, [...users, user]);
+    const token = `offline-token-${nextId}`;
+    return { user, token };
+  },
+
+  loginUser: (data: {
+    email: string;
+    password: string;
+  }): { user: Record<string, unknown>; token: string } => {
+    const users = readList<Record<string, unknown>>(USERS_KEY, () => []);
+    const existing = users.find(
+      (u) => String(u.email).toLowerCase() === data.email.toLowerCase()
+    );
+    const user: Record<string, unknown> = existing || {
+      id: 1,
+      name: data.email.split('@')[0] || 'Utilisateur',
+      email: data.email,
+      role: 'VOYAGEUR',
+    };
+    const token = `offline-token-${user.id}`;
+    return { user, token };
+  },
+
+  getCurrentUser: (): Record<string, unknown> | null => {
+    try {
+      const raw = localStorage.getItem('hergoUser');
+      return raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
   },
 };
