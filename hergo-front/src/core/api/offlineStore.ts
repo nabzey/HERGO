@@ -1,6 +1,6 @@
 import { hebergements } from '../../data/mockData';
 
-const LOGEMENTS_KEY = 'hergo_offline_logements';
+const LOGEMENTS_KEY = 'hergo_offline_logements_v2';
 const RESERVATIONS_KEY = 'hergo_offline_reservations';
 const USERS_KEY = 'hergo_offline_users';
 
